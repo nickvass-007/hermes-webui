@@ -2908,11 +2908,13 @@ def _session_list_cache_key(
     archived_limit: int | None = None,
     archived_offset: int = 0,
     show_claude_code_sessions: bool = True,
+    sidebar_auto_prune_orphans: bool = False,
 ) -> tuple:
     return _route_session_list_cache_key(
         active_profile=active_profile,
         all_profiles=all_profiles,
         show_cli_sessions=show_cli_sessions,
+        sidebar_auto_prune_orphans=sidebar_auto_prune_orphans,
         show_previous_messaging_sessions=show_previous_messaging_sessions,
         show_cron_sessions=show_cron_sessions,
         include_archived=include_archived,
@@ -2953,6 +2955,8 @@ def _prune_orphaned_desktop_sidecar_sessions(
     """
     if not rows:
         return list(rows) if rows is not None else []
+    if load_settings().get("sidebar_auto_prune_orphans") is not True:
+        return list(rows)
     _diag = diag_stage if callable(diag_stage) else (lambda *_a, **_k: None)
     known_ids = {
         str(sid).strip() for sid in (known_agent_ids or set()) if str(sid or "").strip()
@@ -3040,6 +3044,8 @@ def _prune_orphaned_webui_zero_message_sessions(rows, *, diag_stage=None):
     """
     if not rows:
         return list(rows) if rows is not None else []
+    if load_settings().get("sidebar_auto_prune_orphans") is not True:
+        return list(rows)
     _diag = diag_stage if callable(diag_stage) else (lambda *_a, **_k: None)
     # #4985 self-healing: the tombstone is NOT a blind-drop filter at the
     # top of the helper. A row whose sid is in the tombstone is allowed
@@ -3147,11 +3153,13 @@ def _prune_orphaned_webui_zero_message_sessions(rows, *, diag_stage=None):
                 except Exception:
                     logger.debug(
                         "Failed to load sidecar for webui orphan decision %s; "
-                        "treating as empty for prune purposes",
+                        "treating as unknown and retaining the row",
                         sid,
                         exc_info=True,
                     )
-                    sidecar_has_messages = False
+                    # Unreadable backing state is unknown, not proof of an
+                    # empty sidecar; retain it to avoid destructive pruning.
+                    sidecar_has_messages = True
             else:
                 # ``state.db.messages`` is non-empty — the conversation is real.
                 sidecar_has_messages = True
@@ -3339,10 +3347,12 @@ def _build_session_list_cache_payload(
         # _reconcile_stale_stream_state has cleared stale stream ids).
         _orphan_probe_rows = []
         _kept_after_orphan_prune = []
+        _allow_orphan_prune = load_settings().get("sidebar_auto_prune_orphans") is True
         for s in webui_sessions:
             _sid = s.get("session_id")
             if (
-                _sid
+                _allow_orphan_prune
+                and _sid
                 and (
                     is_cli_session_row(s)
                     or _is_api_server_sidecar_row(s)
@@ -19074,6 +19084,7 @@ def handle_get(handler, parsed) -> bool:
             diag.stage("load_settings")
             settings = load_settings()
             show_cli_sessions = bool(settings.get("show_cli_sessions"))
+            sidebar_auto_prune_orphans = settings.get("sidebar_auto_prune_orphans") is True
             show_claude_code_sessions = bool(settings.get("show_claude_code_sessions"))
             show_previous_messaging_sessions = bool(
                 settings.get("show_previous_messaging_sessions")
@@ -19097,6 +19108,7 @@ def handle_get(handler, parsed) -> bool:
                 active_profile=active_profile,
                 all_profiles=all_profiles,
                 show_cli_sessions=show_cli_sessions,
+                sidebar_auto_prune_orphans=sidebar_auto_prune_orphans,
                 show_claude_code_sessions=show_claude_code_sessions,
                 show_previous_messaging_sessions=show_previous_messaging_sessions,
                 show_cron_sessions=show_cron_sessions,
@@ -22895,6 +22907,7 @@ def handle_post(handler, parsed) -> bool:
             k in body
             for k in (
                 "show_cli_sessions",
+                "sidebar_auto_prune_orphans",
                 "show_claude_code_sessions",
                 "show_cron_sessions",
                 "show_webhook_sessions",

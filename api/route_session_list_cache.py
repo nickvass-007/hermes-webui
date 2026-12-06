@@ -355,6 +355,7 @@ def _session_list_cache_key(
     sidebar_source: str | None = None,
     archived_limit: int | None = None,
     archived_offset: int = 0,
+    sidebar_auto_prune_orphans: bool = False,
 ) -> tuple:
     normalized_archived_limit = None
     if archived_limit is not None:
@@ -370,6 +371,7 @@ def _session_list_cache_key(
         _session_list_cache_profile_scope(active_profile),
         bool(all_profiles),
         bool(show_cli_sessions),
+        bool(sidebar_auto_prune_orphans),
         bool(show_previous_messaging_sessions),
         bool(show_cron_sessions),
         bool(include_archived),

@@ -14744,6 +14744,7 @@ _SETTINGS_DEFAULTS = {
     "virtualize_transcript_optin": False,  # #4343 migration marker: True only once the user explicitly enables virtualize_transcript AFTER the default-off flip. A stored virtualize_transcript=True WITHOUT this marker is a stale pre-flip value and is reset to False on load (force-off-for-everyone migration).
     "show_tps": False,  # show tokens-per-second chip in assistant message headers
     "fade_text_effect": False,  # animate newly streamed words with a lightweight fade-in effect
+    "sidebar_auto_prune_orphans": False,  # preserve sidebar history unless explicitly opted in
     "show_cli_sessions": True,  # merge CLI/TUI/messaging sessions from state.db into the sidebar by default (#3988); established installs are grandfathered OFF by the load_settings backfill
     "show_claude_code_sessions": True,  # allow filtering Claude Code rows without hiding other imported sources
     "show_cron_sessions": False,  # surface cron sessions in the sidebar (subordinate to show_cli_sessions)
@@ -14988,6 +14989,7 @@ def load_settings() -> dict:
                 for k, v in stored.items()
                 if k not in _SETTINGS_LEGACY_DROP_KEYS
                 and k != _SETTINGS_PERSISTED_SPEECH_KEYS_FIELD
+                and (k != "sidebar_auto_prune_orphans" or type(v) is bool)
             }
         )
         if (
@@ -15128,6 +15130,7 @@ _SETTINGS_BOOL_KEYS = {
     "virtualize_transcript_optin",
     "show_tps",
     "fade_text_effect",
+    "sidebar_auto_prune_orphans",
     "show_cli_sessions",
     "show_claude_code_sessions",
     "show_cron_sessions",
@@ -15383,6 +15386,8 @@ def save_settings(settings: dict) -> dict:
                 continue
             # Coerce bool keys
             if k in _SETTINGS_BOOL_KEYS:
+                if k == "sidebar_auto_prune_orphans" and type(v) is not bool:
+                    continue
                 v = bool(v)
             current[k] = v
             if key_is_speech:

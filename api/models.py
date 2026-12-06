@@ -869,6 +869,10 @@ def _webui_zero_message_orphan_tombstone_file() -> "Path":
     return SESSION_DIR / "_pruned_webui_orphans.json"
 
 
+def _sidebar_auto_prune_orphans_enabled() -> bool:
+    return _cfg.load_settings().get("sidebar_auto_prune_orphans") is True
+
+
 def _load_webui_zero_message_orphan_tombstone() -> frozenset[str]:
     """Return sids we've explicitly pruned as webui zero-message orphans.
 
@@ -876,6 +880,8 @@ def _load_webui_zero_message_orphan_tombstone() -> frozenset[str]:
     mismatch, or schema mismatch so the recovery path never accidentally
     admits a row that should stay tombstoned.
     """
+    if not _sidebar_auto_prune_orphans_enabled():
+        return frozenset()
     p = _webui_zero_message_orphan_tombstone_file()
     if not p.exists():
         return frozenset()
@@ -918,6 +924,8 @@ def _save_webui_zero_message_orphan_tombstone(ids) -> None:
     pruning. If true FIFO is ever needed, switch the slice to ``[-N:]`` and
     keep an insertion-ordered data structure.
     """
+    if not _sidebar_auto_prune_orphans_enabled():
+        return
     try:
         sorted_ids = sorted(set(
             str(sid).strip() for sid in (ids or []) if str(sid or "").strip()
@@ -972,7 +980,7 @@ def _record_webui_zero_message_orphan_tombstone(sid: str) -> None:
     row for.
     """
     sid = str(sid or "").strip()
-    if not sid:
+    if not sid or not _sidebar_auto_prune_orphans_enabled():
         return
     with _WEBUI_ZERO_MESSAGE_ORPHAN_TOMBSTONE_LOCK:
         current = set(_load_webui_zero_message_orphan_tombstone())
@@ -999,7 +1007,7 @@ def _clear_webui_zero_message_orphan_tombstone(sid: str) -> None:
     on ``_record_webui_zero_message_orphan_tombstone``.
     """
     sid = str(sid or "").strip()
-    if not sid:
+    if not sid or not _sidebar_auto_prune_orphans_enabled():
         return
     with _WEBUI_ZERO_MESSAGE_ORPHAN_TOMBSTONE_LOCK:
         current = set(_load_webui_zero_message_orphan_tombstone())
